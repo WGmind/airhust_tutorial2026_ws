@@ -45,7 +45,8 @@ float vel_sp_max;                                               //总速度限�
 
 void rotation_yaw(float yaw_angle, float input[2], float output[2])
 {
-    
+    output[0] = input[0] * cos(yaw_angle) - input[1] * sin(yaw_angle);
+    output[1] = input[0] * sin(yaw_angle) + input[1] * cos(yaw_angle);
 }
 
 //在 360 个 bin 里找最近的障碍物：distance_c 为水平距离[m]，angle_c 为机体系角度[度]，0 度 = 机头方向
@@ -108,10 +109,17 @@ void collision_avoidance(float target_x,float target_y)
         float F_c = 0;
 
         //小幅度抑制移动速度
-        
+        if(distance_c > R_inside && distance_c <= R_outside)
+        {
+            F_c = p_R * (R_outside - distance_c);
+
+        }
 
         //大幅度抑制移动速度
-        
+        if(distance_c <= R_inside )
+        {
+            F_c = p_R * (R_outside - R_inside) + p_r * (R_inside - distance_c);
+        }
 
         //距离为 0 时"障碍物在哪个方向"没有意义，跳过除法，避免 0/0 = nan
         if (distance_c > 0.01f)
@@ -119,21 +127,58 @@ void collision_avoidance(float target_x,float target_y)
             vel_collision[0] = vel_collision[0] - F_c * distance_cx / distance_c;
             vel_collision[1] = vel_collision[1] - F_c * distance_cy / distance_c;
         }
-        //避障速度限幅到设定最大值（需要等比例修改）
-        
+        // 切向绕
+        float ox = distance_cx / distance_c;   // 障碍
+        float oy = distance_cy / distance_c;
+        float tx = -oy, ty = ox;               // 切向
 
+        // 从朝目标那一侧绕：把目标方向转到机体系再比较
+        float dxw = target_x - local_pos.pose.pose.position.x;
+        float dyw = target_y - local_pos.pose.pose.position.y;
+        float cy_ = cos(-yaw), sy_ = sin(-yaw);
+        float gxr = dxw * cy_ - dyw * sy_;
+        float gyr = dxw * sy_ + dyw * cy_;
+        // 奇妙の小算法
+        if (angle_c < 20.0f || angle_c > 340.0f)
+        {
+            tx = 0.0f;
+            ty = 1.0f;
+        }
+        else if (tx * gxr + ty * gyr < 0)
+        {
+            tx = -tx;
+            ty = -ty;
+        }
+
+        const float k_tangent = 0.8f;
+        vel_collision[0] += k_tangent * F_c * tx;
+        vel_collision[1] += k_tangent * F_c * ty;
+
+        //避障速度限幅到设定最大值（需要等比例修改）
+        vel_max = (fabs(vel_collision[0])>=fabs(vel_collision[1]))?fabs(vel_collision[0]):fabs(vel_collision[1]);
+        if (vel_max > vel_collision_max){
+            for (int i = 0; i < 2; i++)
+            {
+                vel_collision[i] = vel_collision[i] * vel_collision_max / vel_max;
+            }
+        }
     }
 
     //坐标系转换
-    
+    rotation_yaw(yaw,vel_collision,vel_collision_ENU);
 
     vel_sp_ENU[0] = vel_track[0] + vel_collision_ENU[0];
     vel_sp_ENU[1] = vel_track[1] + vel_collision_ENU[1];
 
 
     //速度限幅
-    
-
+    vel_max = (fabs(vel_sp_ENU[0])>=fabs(vel_sp_ENU[1]))?fabs(vel_sp_ENU[0]):fabs(vel_sp_ENU[1]);
+    if (vel_max > vel_sp_max){
+        for (int i = 0; i < 2; i++)
+        {
+            vel_sp_ENU[i] = vel_sp_ENU[i] * vel_sp_max / vel_max;
+        }
+    }
 }
 
 //接收处理三维点云（世界系 ENU）：
