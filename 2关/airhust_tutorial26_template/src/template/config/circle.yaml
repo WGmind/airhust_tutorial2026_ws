@@ -1,0 +1,9 @@
+err_max: 0.15
+if_debug: 1
+
+center_x: 0.0            # 圆心 x，相对起飞点 [m]
+center_y: 0.0            # 圆心 y，相对起飞点 [m]
+radius: 0.5              # 圆周半径 [m]
+period: 8.0              # 绕一圈的周期 [s]
+
+hover_seconds: 3.0       # 绕完悬停时长 [s]

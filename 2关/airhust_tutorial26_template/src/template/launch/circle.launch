@@ -1,0 +1,4 @@
+<launch>
+  <rosparam command="load" file="$(find template)/config/circle.yaml" />
+  <node pkg="template" type="circle" name="circle" output="screen" />
+</launch>
